@@ -1,6 +1,6 @@
 // Sistema Dopira: funciona sem internet depois da primeira visita.
 // Página e scripts: rede primeiro (pega a versão nova), cache se estiver offline.
-const VERSAO = 'dopira-gestao-v7';
+const VERSAO = 'dopira-gestao-v8';
 const ARQUIVOS = [
   './', './index.html', './manifest.webmanifest',
   './css/base.css', './css/inicio.css', './css/pedidos.css', './css/catalogo.css', './css/promocoes.css',

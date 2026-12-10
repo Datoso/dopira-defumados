@@ -1,6 +1,6 @@
 # Nuvem (Supabase) da Dopira
 
-Tudo pronto no repositório, **ainda não aplicado**: o conector Supabase do Diego só enxerga a organização "Defema", e o projeto tem de ficar na organização do dono (dopiradefumados@hotmail.com).
+Aplicado em 10/12/2026 no projeto "DoPira Defumados" (ref oudlspqwlzsdoburgqtw, us-west-2) da organização do dono. Advisors de segurança: nenhum alerta.
 
 ## O que tem aqui
 
