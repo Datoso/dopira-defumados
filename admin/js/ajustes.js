@@ -158,6 +158,95 @@ function montarPix(raiz) {
   });
 }
 
+/* ---------- nuvem (Supabase): login do dono ---------- */
+const NUV_TXT = { desligada: 'Desligada', saiu: 'Não conectado', sincronizando: 'Sincronizando…', ok: 'Conectado', offline: 'Sem internet', erro: 'Erro' };
+const NUV_COR = { ok: 'tag-ok', sincronizando: 'tag-ok', erro: 'tag-baixo', offline: 'tag-baixo', saiu: 'tag-baixo', desligada: 'tag-baixo' };
+const IC_NUVEM = svgPeq('<path d="M7 18a4.5 4.5 0 0 1-.6-9A6 6 0 0 1 18 9.5a4 4 0 0 1-.5 8.5H7Z"/>');
+function htmlNuvem() {
+  const N = window.Nuvem;
+  if (!N || !N.configurada) return `<section class="card aj-card" aria-labelledby="tNuvem">
+      <h3 id="tNuvem">${IC_NUVEM} Nuvem <span class="pill tag-baixo">Desligada</span></h3>
+      <p>Ainda não ligada. Quando estiver, as encomendas do site chegam aqui na hora, de qualquer celular, e os preços vão direto para o site.</p>
+    </section>`;
+  const st = N.estado;
+  const pill = `<span class="pill ${NUV_COR[st] || 'tag-baixo'}" id="nuvSt">${esc(NUV_TXT[st] || st)}</span>`;
+  if (!N.email) return `<section class="card aj-card" aria-labelledby="tNuvem">
+      <h3 id="tNuvem">${IC_NUVEM} Nuvem ${pill}</h3>
+      <p>Entre com o e-mail e a senha do dono para receber as encomendas do site na hora e publicar os preços. Sem internet, o app continua funcionando aqui.</p>
+      <form class="form" id="nuvForm" novalidate>
+        <div class="campo"><label for="nuvEmail">E-mail</label><div class="campo-in"><input id="nuvEmail" type="email" autocomplete="username" inputmode="email" autocapitalize="off" spellcheck="false" required></div></div>
+        <div class="campo"><label for="nuvSenha">Senha</label><div class="campo-in"><input id="nuvSenha" type="password" autocomplete="current-password" minlength="8" required></div>
+          <small class="dica">Mínimo de 8 caracteres.</small></div>
+        <small class="dica aj-erro" id="nuvErro" aria-live="polite"></small>
+        <div class="aj-acoes">
+          <button type="submit" class="btn btn-1" data-nuv="entrar">Entrar</button>
+          <button type="button" class="btn btn-2" data-nuv="criar">Criar conta do dono</button>
+          <button type="button" class="btn-link" data-nuv="senha">Esqueci a senha</button>
+        </div>
+      </form>
+    </section>`;
+  return `<section class="card aj-card" aria-labelledby="tNuvem">
+      <h3 id="tNuvem">${IC_NUVEM} Nuvem ${pill}</h3>
+      <p>Conectado como <b>${esc(N.email)}</b>. As encomendas do site chegam aqui na hora e os preços, cupons, promoções e Pix vão direto para o site.</p>
+      <p class="aj-meta" id="nuvMeta">${N.ultima ? `Última sincronização: <b>${esc(D.fmtDataHora(N.ultima))}</b>` : 'Ainda não sincronizou.'}${N.erro ? ` · <span class="aj-erro">${esc(N.erro)}</span>` : ''}</p>
+      <div class="aj-acoes">
+        <button type="button" class="btn btn-2" data-nuv="sinc">Sincronizar agora</button>
+        <button type="button" class="btn-link" data-nuv="sair">Sair</button>
+      </div>
+    </section>`;
+}
+function montarNuvem(raiz) {
+  const N = window.Nuvem; if (!N || !N.configurada) return;
+  const f = $('#nuvForm', raiz);
+  const msgErro = er => {
+    const m = String(er && er.message || er || '');
+    if (/invalid login/i.test(m)) return 'E-mail ou senha não conferem.';
+    if (/not confirmed/i.test(m)) return 'Confirme o e-mail: abra o link que chegou na caixa de entrada.';
+    if (/already registered/i.test(m)) return 'Esse e-mail já tem conta. Use Entrar.';
+    if (/password/i.test(m)) return 'Senha fraca: use pelo menos 8 caracteres.';
+    if (/fetch|network/i.test(m)) return 'Sem conexão. Tente de novo com internet.';
+    return m || 'Não deu certo. Tente de novo.';
+  };
+  const pegar = () => ({ email: $('#nuvEmail', f).value.trim(), senha: $('#nuvSenha', f).value });
+  const erro = t => { const el = $('#nuvErro', f); if (el) el.textContent = t || ''; };
+  raiz.addEventListener('click', async e => {
+    const b = e.target.closest('[data-nuv]'); if (!b) return;
+    const acao = b.dataset.nuv;
+    if (acao === 'sinc') { N.sincronizar(); return; }
+    if (acao === 'sair') { if (await UI.confirmar('Sair da nuvem neste aparelho? Os dados continuam salvos aqui.', { sim: 'Sair' })) { await N.sair(); App.redesenhar(); } return; }
+    if (!f) return;
+    const { email, senha } = pegar();
+    if (!email) { erro('Informe o e-mail.'); $('#nuvEmail', f).focus(); return; }
+    try {
+      b.disabled = true;
+      if (acao === 'senha') { await N.trocarSenha(email); UI.toast('Enviamos um link para trocar a senha no seu e-mail'); return; }
+      if (senha.length < 8) { erro('A senha precisa ter pelo menos 8 caracteres.'); $('#nuvSenha', f).focus(); return; }
+      if (acao === 'criar') {
+        const r = await N.criarConta(email, senha);
+        UI.toast(r.confirmar ? 'Conta criada. Confirme pelo link que chegou no e-mail.' : 'Conta criada');
+        if (!r.confirmar) App.redesenhar();
+      }
+    } catch (er) { erro(msgErro(er)); }
+    finally { b.disabled = false; }
+  });
+  if (f) f.addEventListener('submit', async e => {
+    e.preventDefault();
+    const { email, senha } = pegar();
+    if (!email || !senha) { erro('Informe e-mail e senha.'); return; }
+    const b = $('[data-nuv="entrar"]', f); b.disabled = true; erro('');
+    try { await N.entrar(email, senha); UI.toast('Conectado à nuvem'); App.redesenhar(); }
+    catch (er) { erro(msgErro(er)); }
+    finally { b.disabled = false; }
+  });
+}
+if (window.Nuvem && window.Nuvem.configurada) window.Nuvem.aoMudar(() => {
+  if (!/^#\/ajustes/.test(location.hash)) return;
+  const st = document.getElementById('nuvSt');
+  const N = window.Nuvem;
+  if (st && N.email) { st.textContent = NUV_TXT[N.estado] || N.estado; st.className = 'pill ' + (NUV_COR[N.estado] || 'tag-baixo'); const m = document.getElementById('nuvMeta'); if (m) m.innerHTML = (N.ultima ? `Última sincronização: <b>${esc(D.fmtDataHora(N.ultima))}</b>` : 'Ainda não sincronizou.') + (N.erro ? ` · <span class="aj-erro">${esc(N.erro)}</span>` : ''); }
+  else if (!!st !== !!N.email || (!N.email && !document.getElementById('nuvForm'))) { if (window.App) App.redesenhar(); }
+});
+
 /* ---------- backup ---------- */
 const ultimoBackup = () => { try { return localStorage.getItem(CHAVE_BACKUP) || ''; } catch (e) { return ''; } };
 function baixarBackup() {
@@ -237,9 +326,13 @@ function render() {
     <header class="cab"><div><h2>Ajustes</h2><p>Pix, backup, dados de teste e instalação do app.</p></div></header>
 
 
+    ${htmlNuvem()}
+
     ${htmlPix()}
 
-    <p class="aj-intro">${ICON.caixa}<span>Os dados ficam salvos <b>só neste aparelho</b>, no navegador. Faça backup de vez em quando para não perder nada, e para passar tudo para outro celular ou computador.</span></p>
+    <p class="aj-intro">${ICON.caixa}<span>${window.Nuvem && window.Nuvem.email
+      ? 'Os dados ficam salvos neste aparelho e também na nuvem. Mesmo assim, faça backup de vez em quando.'
+      : 'Os dados ficam salvos <b>só neste aparelho</b>, no navegador. Faça backup de vez em quando para não perder nada, e para passar tudo para outro celular ou computador.'}</span></p>
 
     <section class="card aj-card aj-publicar" aria-labelledby="tPub">
       <h3 id="tPub">${UI.ICON.site} Preços e Pix no site</h3>
@@ -319,6 +412,7 @@ function montar(el) {
     }
   });
   montarPix(raiz);
+  montarNuvem(raiz);
   const arq = $('#arqBackup', raiz);
   arq.addEventListener('change', () => { const f = arq.files && arq.files[0]; arq.value = ''; restaurarBackup(f); });
 }

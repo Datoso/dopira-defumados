@@ -353,12 +353,13 @@ function importarDoSite() {
   let n = 0;
   lista.forEach(s => {
     if (!s || !s.id || estado.importados.includes(s.id)) return;
+    if (estado.pedidos.some(p => p.envioId === s.id)) { estado.importados.push(s.id); return; }   // já chegou pela nuvem
     const ent = Object.entries(ehObj(s.itens) ? s.itens : {}).filter(([, q]) => Number(q) > 0);
     const itens = ent.filter(([id]) => produto(id)).map(([id, q]) => ({ prod: id, qtd: Number(q) }));
     const faltam = ent.filter(([id]) => !produto(id)).map(([id, q]) => `${q}x ${id}`);
     if (faltam.length) s.obs = `${s.obs ? s.obs + ' · ' : ''}Itens fora do catálogo: ${faltam.join(', ')}`;
     novoPedido({
-      origem: 'site', criado: s.criado || new Date().toISOString(), cliente: s.nome || '', telefone: s.telefone || '',
+      origem: 'site', envioId: s.id, criado: s.criado || new Date().toISOString(), cliente: s.nome || '', telefone: s.telefone || '',
       domingo: s.domingo || proximoDomingo(), modo: s.modo || 'Entrega', endereco: s.endereco || '', referencia: s.referencia || '',
       obs: s.obs || '', cupom: s.cupom || '', pagamento: PAGAMENTOS.includes(s.pagamento) ? s.pagamento : '', trocoPara: num(s.troco), itens
     });
@@ -419,10 +420,11 @@ function dadosPublicos() {
     pix: estado.pix && estado.pix.chave ? { chave: estado.pix.chave, nome: estado.pix.nome, cidade: estado.pix.cidade } : null
   };
 }
-function apagarTudo() { const v = jaVistas(); estado = estadoVazio(); estado.importados = v; salvar(); }
+function apagarTudo() { const v = jaVistas(); estado = estadoVazio(); estado.importados = v; salvar(); }   // sem o marcador da nuvem: na próxima sincronização o catálogo vem da nuvem
 function substituirEstado(novo) {
   if (!ehObj(novo) || !Array.isArray(novo.produtos) || !novo.produtos.some(p => ehObj(p) && p.id)) throw new Error('Arquivo de backup inválido');
   const n = normalizar(novo);
+  delete n.nuvem; (n.pedidos || []).forEach(p => { delete p.nuvemAssin; });   // backup restaurado: a nuvem confere tudo de novo
   n.importados = [...new Set([...n.importados, ...jaVistas()])];
   estado = n; salvar();
 }
